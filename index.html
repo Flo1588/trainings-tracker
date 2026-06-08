@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Trainings-Tracker</title>
+
+  <!-- PWA: Manifest einbinden (Name, Icon, Farben für Installation) -->
+  <link rel="manifest" href="manifest.json">
+
+  <!-- iOS braucht diese Meta-Tags zusätzlich zum Manifest -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Training">
+
+  <!-- Statusleisten-Farbe auf Android/Chrome -->
+  <meta name="theme-color" content="#0f0f1a">
+
+  <style>
+    /* ====================================================
+       CSS Custom Properties (Farbpalette)
+       ==================================================== */
+    :root {
+      --bg:       #0f0f1a;   /* Seitenhintergrund */
+      --card:     #1a1a2e;   /* Karten-Hintergrund */
+      --card2:    #22223b;   /* etwas hellere Karte */
+      --accent:   #6c63ff;   /* Lila-Akzentfarbe */
+      --green:    #4ade80;   /* Einchecken-Button */
+      --green-dk: #16a34a;
+      --red:      #f87171;   /* Auschecken-Button */
+      --red-dk:   #dc2626;
+      --text:     #e0e0e0;   /* Haupttext */
+      --muted:    #8888aa;   /* Nebentext */
+      --border:   #2a2a4a;   /* Trennlinien */
+      --radius:   14px;
+    }
+
+    /* --- Reset & Basis --- */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      /* Max-Breite: auf Desktop zentriert, auf Handy voller Bildschirm */
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 0 1rem 2rem;
+    }
+
+    /* --- Header --- */
+    header {
+      text-align: center;
+      padding: 1.75rem 0 0.5rem;
+    }
+    header h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.03em;
+    }
+
+    /* ====================================================
+       Einchecken-Bereich: Großer runder Button + Timer
+       ==================================================== */
+    .checkin-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.25rem;
+      padding: 2rem 1rem 1.5rem;
+    }
+
+    /* Der große Button – wechselt Farbe je nach Zustand */
+    .main-btn {
+      width: 200px;
+      height: 200px;
+      border-radius: 50%;
+      border: none;
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      /* Sanfte Übergänge bei Farbwechsel und Tap-Animation */
+      transition: transform 0.1s ease, box-shadow 0.3s ease, background 0.3s ease;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    /* Zustand: bereit zum Einchecken (grün) */
+    .main-btn.checkin {
+      background: linear-gradient(135deg, var(--green), var(--green-dk));
+      box-shadow: 0 0 50px rgba(74, 222, 128, 0.35);
+    }
+
+    /* Zustand: Training läuft, bereit zum Auschecken (rot) */
+    .main-btn.checkout {
+      background: linear-gradient(135deg, var(--red), var(--red-dk));
+      box-shadow: 0 0 50px rgba(248, 113, 113, 0.35);
+    }
+
+    /* Tap-Feedback: leichtes Eindrücken */
+    .main-btn:active { transform: scale(0.95); }
+
+    /* Live-Timer während einer aktiven Session */
+    .timer {
+      font-size: 1.15rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums; /* verhindert Breiten-Sprung bei Ziffernwechsel */
+      min-height: 1.5rem;
+      letter-spacing: 0.05em;
+    }
+
+    /* ====================================================
+       Statistik-Bereich: Tabs + Zusammenfassung + Liste
+       ==================================================== */
+    .stats-area {
+      background: var(--card);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 1rem;
+    }
+
+    /* --- Tabs: Woche / Monat / Jahr --- */
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab {
+      flex: 1;
+      padding: 0.8rem 0.5rem;
+      text-align: center;
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.95rem;
+      font-weight: 500;
+      transition: color 0.2s, border-color 0.2s, background 0.2s;
+    }
+
+    .tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: rgba(108, 99, 255, 0.08);
+    }
+
+    /* --- Zusammenfassung: Anzahl + Gesamtdauer --- */
+    .summary {
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      padding: 1.25rem 1rem 0.75rem;
+    }
+
+    .summary-item { text-align: center; }
+
+    .summary-item .val {
+      display: block;
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--accent);
+      line-height: 1;
+    }
+
+    .summary-item .lbl {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-top: 0.25rem;
+    }
+
+    /* Trennstrich zwischen den zwei Summary-Werten */
+    .summary-divider {
+      width: 1px;
+      height: 40px;
+      background: var(--border);
+    }
+
+    /* --- Eintrags-Liste --- */
+    .entries-list {
+      list-style: none;
+      padding: 0 1rem 0.75rem;
+    }
+
+    .entry {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.65rem 0;
+      border-top: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+
+    .entry-date     { font-weight: 600; min-width: 58px; }
+    .entry-time     { color: var(--muted); flex: 1; font-size: 0.85rem; }
+    .entry-duration { font-weight: 700; color: var(--accent); min-width: 52px; text-align: right; }
+
+    .delete-btn {
+      background: none;
+      border: none;
+      color: var(--border);
+      cursor: pointer;
+      font-size: 1.3rem;
+      line-height: 1;
+      padding: 0 0.2rem;
+      transition: color 0.2s;
+    }
+    .delete-btn:hover { color: var(--red); }
+
+    .empty {
+      color: var(--muted);
+      text-align: center;
+      padding: 1.5rem 0 0.75rem;
+      font-size: 0.9rem;
+    }
+
+    /* ====================================================
+       Export-Bereich
+       ==================================================== */
+    .export-area {
+      text-align: center;
+      padding: 0.25rem 0 0.5rem;
+    }
+
+    .export-btn {
+      background: var(--card2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 0.75rem 2rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .export-btn:hover {
+      background: var(--card);
+      border-color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>&#x1F3CB;&#xFE0F; Trainings-Tracker</h1>
+  </header>
+
+  <main>
+
+    <!-- Einchecken / Auschecken -->
+    <section class="checkin-area">
+      <!-- Button wird per JS befüllt und umgeschaltet -->
+      <button id="mainBtn" class="main-btn checkin">Einchecken</button>
+      <!-- Timer zeigt verstrichene Zeit während aktivem Training -->
+      <p id="timer" class="timer"></p>
+    </section>
+
+    <!-- Statistiken -->
+    <section class="stats-area">
+
+      <!-- Tabs zum Umschalten des Zeitraums -->
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-period="week"  role="tab" onclick="setTab('week')">Woche</button>
+        <button class="tab"        data-period="month" role="tab" onclick="setTab('month')">Monat</button>
+        <button class="tab"        data-period="year"  role="tab" onclick="setTab('year')">Jahr</button>
+      </div>
+
+      <!-- Kompakte Zusammenfassung: Anzahl Trainings + Gesamtdauer -->
+      <div class="summary">
+        <div class="summary-item">
+          <span id="count" class="val">0</span>
+          <span class="lbl">Trainings</span>
+        </div>
+        <div class="summary-divider"></div>
+        <div class="summary-item">
+          <span id="total" class="val">–</span>
+          <span class="lbl">Gesamt</span>
+        </div>
+      </div>
+
+      <!-- Liste der einzelnen Einträge für den gewählten Zeitraum -->
+      <ul id="entriesList" class="entries-list"></ul>
+
+    </section>
+
+    <!-- CSV Export -->
+    <div class="export-area">
+      <button class="export-btn" onclick="exportCSV()">&#x2B07; CSV exportieren</button>
+    </div>
+
+  </main>
+
+  <script>
+    // ============================================================
+    // DATENMODELL (localStorage)
+    // ============================================================
+    // "trainings"     → JSON-Array von { id, start, end }
+    //   id:    Timestamp-String des Check-in-Zeitpunkts (eindeutig)
+    //   start: ISO-String (UTC) des Trainingsbeginns
+    //   end:   ISO-String (UTC) des Trainingsendes
+    //   Dauer wird NICHT gespeichert – immer aus end - start berechnet
+    //
+    // "activeCheckIn" → ISO-String des laufenden Check-ins, oder null
+    // ============================================================
+
+    // --- Datenzugriff ---
+
+    // Alle abgeschlossenen Trainings laden (leeres Array als Fallback)
+    function loadTrainings() {
+      return JSON.parse(localStorage.getItem('trainings') || '[]');
+    }
+
+    // Trainings-Array komplett überschreiben
+    function saveTrainings(trainings) {
+      localStorage.setItem('trainings', JSON.stringify(trainings));
+    }
+
+    // Gibt den ISO-String des aktiven Check-ins zurück, oder null
+    function getActiveCheckIn() {
+      return localStorage.getItem('activeCheckIn');
+    }
+
+    // Aktiven Check-in setzen (null = kein aktiver Check-in)
+    function setActiveCheckIn(isoString) {
+      if (isoString) localStorage.setItem('activeCheckIn', isoString);
+      else           localStorage.removeItem('activeCheckIn');
+    }
+
+    // ============================================================
+    // KERN-LOGIK: Ein-/Auschecken
+    // ============================================================
+
+    // Startzeitpunkt merken, Timer starten, UI aktualisieren
+    function checkIn() {
+      setActiveCheckIn(new Date().toISOString());
+      updateUI();
+      startTimer();
+    }
+
+    // Endzeit merken, Eintrag speichern, Timer stoppen
+    function checkOut() {
+      const startISO = getActiveCheckIn();
+      if (!startISO) return; // Schutz: kein aktiver Check-in vorhanden
+
+      const trainings = loadTrainings();
+      trainings.push({
+        id:    String(new Date(startISO).getTime()), // ms-Timestamp als eindeutige ID
+        start: startISO,
+        end:   new Date().toISOString()
+      });
+      saveTrainings(trainings);
+      setActiveCheckIn(null);
+      stopTimer();
+      updateUI();
+    }
+
+    // ============================================================
+    // DAUER-HELPER
+    // ============================================================
+
+    // Gibt die Dauer in ganzen Minuten zurück
+    function calcDuration(startISO, endISO) {
+      return Math.round((new Date(endISO) - new Date(startISO)) / 60000);
+    }
+
+    // Formatiert Minuten als "1h 30m" oder "45m"
+    function formatDuration(minutes) {
+      if (minutes <= 0) return '0m';
+      if (minutes < 60) return minutes + 'm';
+      const h = Math.floor(minutes / 60);
+      const m = minutes % 60;
+      return m > 0 ? h + 'h ' + m + 'm' : h + 'h';
+    }
+
+    // Zahl auf 2 Stellen auffüllen: 7 → "07"
+    function pad(n) { return String(n).padStart(2, '0'); }
+
+    // ============================================================
+    // LIVE-TIMER (während aktivem Training)
+    // ============================================================
+
+    let timerInterval = null; // Referenz auf setInterval, um ihn stoppen zu können
+
+    // Startet den sekündlichen Update-Takt
+    function startTimer() {
+      if (timerInterval) return; // nicht doppelt starten
+      updateTimer();             // sofort einmal rendern, nicht erst nach 1s warten
+      timerInterval = setInterval(updateTimer, 1000);
+    }
+
+    // Stoppt den Timer und leert die Anzeige
+    function stopTimer() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      document.getElementById('timer').textContent = '';
+    }
+
+    // Berechnet und zeigt die verstrichene Zeit seit Check-in
+    function updateTimer() {
+      const start = getActiveCheckIn();
+      if (!start) return;
+
+      const elapsedSec = Math.floor((Date.now() - new Date(start).getTime()) / 1000);
+      const h = Math.floor(elapsedSec / 3600);
+      const m = Math.floor((elapsedSec % 3600) / 60);
+      const s = elapsedSec % 60;
+
+      document.getElementById('timer').textContent =
+        'Aktiv seit: ' + pad(h) + ':' + pad(m) + ':' + pad(s);
+    }
+
+    // ============================================================
+    // STATISTIKEN & FILTERN
+    // ============================================================
+
+    let currentPeriod = 'week'; // Aktuell gewählter Tab
+
+    // Gibt Montag 00:00 und Sonntag 23:59 der Woche zurück, in der 'date' liegt
+    function getWeekBounds(date) {
+      const d   = new Date(date);
+      const day = d.getDay(); // 0 = Sonntag, 1 = Montag, ...
+      // ISO-Woche: Montag ist Wochenanfang
+      const diffToMonday = (day === 0) ? -6 : 1 - day;
+      const monday = new Date(d);
+      monday.setDate(d.getDate() + diffToMonday);
+      monday.setHours(0, 0, 0, 0);
+      const sunday = new Date(monday);
+      sunday.setDate(monday.getDate() + 6);
+      sunday.setHours(23, 59, 59, 999);
+      return { start: monday, end: sunday };
+    }
+
+    // Filtert Trainings auf den gewählten Zeitraum
+    function filterByPeriod(trainings, period) {
+      const now = new Date();
+
+      if (period === 'week') {
+        const bounds = getWeekBounds(now);
+        return trainings.filter(function(t) {
+          var d = new Date(t.start);
+          return d >= bounds.start && d <= bounds.end;
+        });
+      }
+
+      if (period === 'month') {
+        return trainings.filter(function(t) {
+          var d = new Date(t.start);
+          return d.getFullYear() === now.getFullYear()
+              && d.getMonth()    === now.getMonth();
+        });
+      }
+
+      // 'year'
+      return trainings.filter(function(t) {
+        return new Date(t.start).getFullYear() === now.getFullYear();
+      });
+    }
+
+    // Baut Statistik-Zusammenfassung und Eintrags-Liste neu auf
+    function renderStats() {
+      var allTrainings = loadTrainings();
+      var filtered     = filterByPeriod(allTrainings, currentPeriod);
+
+      // Neueste zuerst
+      var sorted = filtered.slice().sort(function(a, b) {
+        return new Date(b.start) - new Date(a.start);
+      });
+
+      // Gesamtdauer in Minuten berechnen
+      var totalMin = sorted.reduce(function(sum, t) {
+        return sum + calcDuration(t.start, t.end);
+      }, 0);
+
+      document.getElementById('count').textContent = sorted.length;
+      document.getElementById('total').textContent = sorted.length > 0 ? formatDuration(totalMin) : '–';
+
+      // Eintrags-Liste aufbauen
+      var list = document.getElementById('entriesList');
+      list.innerHTML = '';
+
+      if (sorted.length === 0) {
+        list.innerHTML = '<li class="empty">Keine Einträge in diesem Zeitraum.</li>';
+        return;
+      }
+
+      var DAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+
+      sorted.forEach(function(t) {
+        var start    = new Date(t.start);
+        var end      = new Date(t.end);
+        var duration = calcDuration(t.start, t.end);
+
+        var dayName  = DAYS[start.getDay()];
+        var dateStr  = pad(start.getDate()) + '.' + pad(start.getMonth() + 1);
+        var startStr = pad(start.getHours()) + ':' + pad(start.getMinutes());
+        var endStr   = pad(end.getHours())   + ':' + pad(end.getMinutes());
+
+        var li = document.createElement('li');
+        li.className = 'entry';
+        // Alle Werte sind selbst generiert (keine Nutzereingaben) – innerHTML sicher
+        li.innerHTML =
+          '<span class="entry-date">'     + dayName + ' ' + dateStr + '</span>' +
+          '<span class="entry-time">'     + startStr + '–' + endStr + '</span>' +
+          '<span class="entry-duration">' + formatDuration(duration) + '</span>' +
+          '<button class="delete-btn" onclick="deleteEntry(\'' + t.id + '\')" title="Löschen">×</button>';
+        list.appendChild(li);
+      });
+    }
+
+    // Einzelnen Eintrag per ID löschen (mit Bestätigung)
+    function deleteEntry(id) {
+      if (!confirm('Diesen Eintrag wirklich löschen?')) return;
+      saveTrainings(loadTrainings().filter(function(t) { return t.id !== id; }));
+      renderStats();
+    }
+
+    // ============================================================
+    // CSV-EXPORT
+    // ============================================================
+
+    // Erstellt eine CSV-Datei aus allen Trainings und löst Download aus.
+    // Das BOM-Zeichen am Anfang sorgt dafür, dass Excel Umlaute korrekt liest.
+    function exportCSV() {
+      var trainings = loadTrainings();
+
+      if (trainings.length === 0) {
+        alert('Keine Daten zum Exportieren vorhanden.');
+        return;
+      }
+
+      var DAYS_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+
+      var header = 'ID,Datum,Wochentag,Start,Ende,Dauer (Min),Dauer';
+
+      var rows = trainings
+        .slice()
+        .sort(function(a, b) { return new Date(a.start) - new Date(b.start); })
+        .map(function(t) {
+          var start    = new Date(t.start);
+          var end      = new Date(t.end);
+          var duration = calcDuration(t.start, t.end);
+          var dateStr  = start.getFullYear() + '-' + pad(start.getMonth() + 1) + '-' + pad(start.getDate());
+          var startStr = pad(start.getHours()) + ':' + pad(start.getMinutes());
+          var endStr   = pad(end.getHours())   + ':' + pad(end.getMinutes());
+          return t.id + ',' + dateStr + ',' + DAYS_LONG[start.getDay()] + ',' +
+                 startStr + ',' + endStr + ',' + duration + ',' + formatDuration(duration);
+        });
+
+      var csv  = [header].concat(rows).join('\n');
+      // '﻿' = UTF-8 BOM → Excel erkennt Umlaute korrekt
+      var blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+      var url  = URL.createObjectURL(blob);
+      var a    = document.createElement('a');
+      a.href     = url;
+      a.download = 'trainings-' + new Date().toISOString().slice(0, 10) + '.csv';
+      a.click();
+      URL.revokeObjectURL(url); // Blob-URL sofort freigeben
+    }
+
+    // ============================================================
+    // UI-AKTUALISIERUNG
+    // ============================================================
+
+    // Synchronisiert Button und Statistiken mit dem localStorage-Zustand
+    function updateUI() {
+      var active = getActiveCheckIn();
+      var btn    = document.getElementById('mainBtn');
+
+      if (active) {
+        btn.textContent = 'Auschecken';
+        btn.className   = 'main-btn checkout';
+        btn.onclick     = checkOut;
+      } else {
+        btn.textContent = 'Einchecken';
+        btn.className   = 'main-btn checkin';
+        btn.onclick     = checkIn;
+      }
+
+      renderStats();
+    }
+
+    // Tab-Wechsel: aktiven Tab markieren und Statistiken neu rendern
+    function setTab(period) {
+      currentPeriod = period;
+      document.querySelectorAll('.tab').forEach(function(t) {
+        t.classList.remove('active');
+      });
+      document.querySelector('[data-period="' + period + '"]').classList.add('active');
+      renderStats();
+    }
+
+    // ============================================================
+    // INITIALISIERUNG
+    // ============================================================
+
+    document.addEventListener('DOMContentLoaded', function() {
+
+      // Service Worker registrieren (funktioniert nur über HTTP/HTTPS, nicht file://)
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').catch(function() {
+          // Fehler still ignorieren – tritt lokal über file:// auf
+        });
+      }
+
+      // UI auf gespeicherten Zustand setzen (z.B. nach Seiten-Reload)
+      updateUI();
+
+      // Falls beim Laden noch ein Check-in offen ist, Timer wieder starten
+      if (getActiveCheckIn()) startTimer();
+    });
+  </script>
+
+</body>
+</html>
