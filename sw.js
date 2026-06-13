@@ -5,7 +5,7 @@
 // gelegt. Bei jedem weiteren Aufruf antwortet der Cache sofort,
 // auch ohne Netzwerkverbindung.
 
-const CACHE_NAME = 'training-tracker-v1';
+const CACHE_NAME = 'training-tracker-v2'; // v2: CR1-CR4 Update
 
 // Alle Dateien, die offline verfügbar sein sollen
 const FILES_TO_CACHE = [

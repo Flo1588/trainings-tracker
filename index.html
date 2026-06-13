@@ -4,38 +4,32 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>Trainings-Tracker</title>
-
-  <!-- PWA: Manifest einbinden (Name, Icon, Farben für Installation) -->
   <link rel="manifest" href="manifest.json">
-
-  <!-- iOS braucht diese Meta-Tags zusätzlich zum Manifest -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Training">
-
-  <!-- Statusleisten-Farbe auf Android/Chrome -->
   <meta name="theme-color" content="#0f0f1a">
 
   <style>
     /* ====================================================
-       CSS Custom Properties (Farbpalette)
+       Farbpalette (CSS Custom Properties)
        ==================================================== */
     :root {
-      --bg:       #0f0f1a;   /* Seitenhintergrund */
-      --card:     #1a1a2e;   /* Karten-Hintergrund */
-      --card2:    #22223b;   /* etwas hellere Karte */
-      --accent:   #6c63ff;   /* Lila-Akzentfarbe */
-      --green:    #4ade80;   /* Einchecken-Button */
+      --bg:       #0f0f1a;
+      --card:     #1a1a2e;
+      --card2:    #22223b;
+      --accent:   #6c63ff;
+      --green:    #4ade80;
       --green-dk: #16a34a;
-      --red:      #f87171;   /* Auschecken-Button */
+      --red:      #f87171;
       --red-dk:   #dc2626;
-      --text:     #e0e0e0;   /* Haupttext */
-      --muted:    #8888aa;   /* Nebentext */
-      --border:   #2a2a4a;   /* Trennlinien */
+      --orange:   #fb923c;
+      --text:     #e0e0e0;
+      --muted:    #8888aa;
+      --border:   #2a2a4a;
       --radius:   14px;
     }
 
-    /* --- Reset & Basis --- */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
@@ -43,576 +37,909 @@
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
-      /* Max-Breite: auf Desktop zentriert, auf Handy voller Bildschirm */
       max-width: 480px;
       margin: 0 auto;
       padding: 0 1rem 2rem;
     }
 
     /* --- Header --- */
-    header {
-      text-align: center;
-      padding: 1.75rem 0 0.5rem;
-    }
-    header h1 {
-      font-size: 1.4rem;
-      font-weight: 700;
-      color: var(--accent);
-      letter-spacing: 0.03em;
-    }
+    header { text-align: center; padding: 1.75rem 0 0.5rem; }
+    header h1 { font-size: 1.4rem; font-weight: 700; color: var(--accent); letter-spacing: .03em; }
 
     /* ====================================================
-       Einchecken-Bereich: Großer runder Button + Timer
+       Einchecken-Bereich
        ==================================================== */
     .checkin-area {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 1.25rem;
+      gap: 1rem;
       padding: 2rem 1rem 1.5rem;
     }
 
-    /* Der große Button – wechselt Farbe je nach Zustand */
     .main-btn {
-      width: 200px;
-      height: 200px;
+      width: 200px; height: 200px;
       border-radius: 50%;
       border: none;
-      font-size: 1.4rem;
-      font-weight: 700;
+      font-size: 1.4rem; font-weight: 700;
       color: #fff;
       cursor: pointer;
-      /* Sanfte Übergänge bei Farbwechsel und Tap-Animation */
-      transition: transform 0.1s ease, box-shadow 0.3s ease, background 0.3s ease;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      transition: transform .1s ease, box-shadow .3s ease, background .3s ease;
+      letter-spacing: .04em; text-transform: uppercase;
     }
+    .main-btn.checkin  { background: linear-gradient(135deg, var(--green), var(--green-dk));
+                         box-shadow: 0 0 50px rgba(74,222,128,.35); }
+    .main-btn.checkout { background: linear-gradient(135deg, var(--red), var(--red-dk));
+                         box-shadow: 0 0 50px rgba(248,113,113,.35); }
+    .main-btn:active   { transform: scale(.95); }
 
-    /* Zustand: bereit zum Einchecken (grün) */
-    .main-btn.checkin {
-      background: linear-gradient(135deg, var(--green), var(--green-dk));
-      box-shadow: 0 0 50px rgba(74, 222, 128, 0.35);
-    }
-
-    /* Zustand: Training läuft, bereit zum Auschecken (rot) */
-    .main-btn.checkout {
-      background: linear-gradient(135deg, var(--red), var(--red-dk));
-      box-shadow: 0 0 50px rgba(248, 113, 113, 0.35);
-    }
-
-    /* Tap-Feedback: leichtes Eindrücken */
-    .main-btn:active { transform: scale(0.95); }
-
-    /* Live-Timer während einer aktiven Session */
     .timer {
-      font-size: 1.15rem;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums; /* verhindert Breiten-Sprung bei Ziffernwechsel */
-      min-height: 1.5rem;
-      letter-spacing: 0.05em;
+      font-size: 1.15rem; color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      min-height: 1.5rem; letter-spacing: .05em;
     }
+
+    /* Kleiner "Startzeit korrigieren"-Button neben dem Timer (CR1) */
+    .active-edit-btn {
+      display: none;
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: .8rem;
+      padding: .35rem .9rem;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: color .2s, border-color .2s;
+    }
+    .active-edit-btn:hover { color: var(--accent); border-color: var(--accent); }
 
     /* ====================================================
-       Statistik-Bereich: Tabs + Zusammenfassung + Liste
+       Statistiken
        ==================================================== */
-    .stats-area {
-      background: var(--card);
-      border-radius: var(--radius);
-      overflow: hidden;
-      margin-bottom: 1rem;
-    }
+    .stats-area { background: var(--card); border-radius: var(--radius); overflow: hidden; margin-bottom: 1rem; }
 
-    /* --- Tabs: Woche / Monat / Jahr --- */
-    .tabs {
-      display: flex;
-      border-bottom: 1px solid var(--border);
-    }
-
+    .tabs { display: flex; border-bottom: 1px solid var(--border); }
     .tab {
-      flex: 1;
-      padding: 0.8rem 0.5rem;
-      text-align: center;
-      background: none;
-      border: none;
-      border-bottom: 2px solid transparent;
-      color: var(--muted);
-      cursor: pointer;
-      font-size: 0.95rem;
-      font-weight: 500;
-      transition: color 0.2s, border-color 0.2s, background 0.2s;
+      flex: 1; padding: .8rem .5rem; text-align: center;
+      background: none; border: none; border-bottom: 2px solid transparent;
+      color: var(--muted); cursor: pointer; font-size: .95rem; font-weight: 500;
+      transition: color .2s, border-color .2s, background .2s;
     }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); background: rgba(108,99,255,.08); }
 
-    .tab.active {
-      color: var(--accent);
-      border-bottom-color: var(--accent);
-      background: rgba(108, 99, 255, 0.08);
-    }
-
-    /* --- Zusammenfassung: Anzahl + Gesamtdauer --- */
-    .summary {
-      display: flex;
-      justify-content: space-around;
-      align-items: center;
-      padding: 1.25rem 1rem 0.75rem;
-    }
-
+    .summary { display: flex; justify-content: space-around; align-items: center; padding: 1.25rem 1rem .75rem; }
     .summary-item { text-align: center; }
+    .summary-item .val { display: block; font-size: 2rem; font-weight: 700; color: var(--accent); line-height: 1; }
+    .summary-item .lbl { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-top: .25rem; }
+    .summary-divider { width: 1px; height: 40px; background: var(--border); }
 
-    .summary-item .val {
-      display: block;
-      font-size: 2rem;
-      font-weight: 700;
-      color: var(--accent);
-      line-height: 1;
-    }
-
-    .summary-item .lbl {
-      font-size: 0.72rem;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      margin-top: 0.25rem;
-    }
-
-    /* Trennstrich zwischen den zwei Summary-Werten */
-    .summary-divider {
-      width: 1px;
-      height: 40px;
-      background: var(--border);
-    }
-
-    /* --- Eintrags-Liste --- */
-    .entries-list {
-      list-style: none;
-      padding: 0 1rem 0.75rem;
-    }
+    .entries-list { list-style: none; padding: 0 1rem .75rem; }
 
     .entry {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.65rem 0;
-      border-top: 1px solid var(--border);
-      font-size: 0.9rem;
+      display: flex; align-items: center; gap: .4rem;
+      padding: .65rem 0; border-top: 1px solid var(--border); font-size: .9rem;
+    }
+    .entry-date     { font-weight: 600; min-width: 58px; }
+    .entry-time     { color: var(--muted); flex: 1; font-size: .85rem; }
+    .entry-duration { font-weight: 700; color: var(--accent); min-width: 48px; text-align: right; }
+
+    /* CR2: Badge für automatisch beendete Einträge */
+    .auto-badge {
+      font-size: .65rem;
+      background: rgba(251,146,60,.15); color: var(--orange);
+      border: 1px solid rgba(251,146,60,.4);
+      border-radius: 4px; padding: 1px 5px;
+      vertical-align: middle;
     }
 
-    .entry-date     { font-weight: 600; min-width: 58px; }
-    .entry-time     { color: var(--muted); flex: 1; font-size: 0.85rem; }
-    .entry-duration { font-weight: 700; color: var(--accent); min-width: 52px; text-align: right; }
+    /* CR1: Bearbeiten-Button je Eintrag */
+    .edit-btn {
+      background: none; border: none; color: var(--border);
+      cursor: pointer; font-size: 1rem; line-height: 1; padding: 0 .15rem;
+      transition: color .2s;
+    }
+    .edit-btn:hover { color: var(--accent); }
 
     .delete-btn {
-      background: none;
-      border: none;
-      color: var(--border);
-      cursor: pointer;
-      font-size: 1.3rem;
-      line-height: 1;
-      padding: 0 0.2rem;
-      transition: color 0.2s;
+      background: none; border: none; color: var(--border);
+      cursor: pointer; font-size: 1.3rem; line-height: 1; padding: 0 .1rem;
+      transition: color .2s;
     }
     .delete-btn:hover { color: var(--red); }
 
-    .empty {
-      color: var(--muted);
-      text-align: center;
-      padding: 1.5rem 0 0.75rem;
-      font-size: 0.9rem;
-    }
+    .empty { color: var(--muted); text-align: center; padding: 1.5rem 0 .75rem; font-size: .9rem; }
 
     /* ====================================================
-       Export-Bereich
+       Export / Import (CR3)
        ==================================================== */
-    .export-area {
-      text-align: center;
-      padding: 0.25rem 0 0.5rem;
-    }
+    .export-area { display: flex; gap: .75rem; justify-content: center; padding: .25rem 0 .5rem; }
 
-    .export-btn {
-      background: var(--card2);
-      color: var(--text);
+    .export-btn, .import-btn {
+      background: var(--card2); color: var(--text);
       border: 1px solid var(--border);
-      padding: 0.75rem 2rem;
-      border-radius: 8px;
-      font-size: 0.9rem;
-      cursor: pointer;
-      transition: background 0.2s, border-color 0.2s;
+      padding: .75rem 1.5rem; border-radius: 8px; font-size: .9rem;
+      cursor: pointer; transition: background .2s, border-color .2s;
     }
-    .export-btn:hover {
-      background: var(--card);
-      border-color: var(--accent);
+    .export-btn:hover, .import-btn:hover { background: var(--card); border-color: var(--accent); }
+
+    /* ====================================================
+       Bearbeiten-Modal (CR1)
+       ==================================================== */
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.65);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 100;
     }
+    .modal-overlay.hidden { display: none; }
+
+    .modal {
+      background: var(--card); border-radius: var(--radius);
+      padding: 1.5rem; width: min(340px, 90vw);
+      border: 1px solid var(--border);
+    }
+    .modal-title { font-size: 1.1rem; font-weight: 700; margin-bottom: 1.25rem; }
+
+    .modal-field { margin-bottom: .9rem; }
+    .modal-field label {
+      display: flex; justify-content: space-between;
+      font-size: .8rem; color: var(--muted); margin-bottom: .3rem;
+    }
+    .modal-field .optional { font-style: italic; }
+    .modal-field input[type="date"],
+    .modal-field input[type="time"] {
+      width: 100%;
+      background: var(--card2); border: 1px solid var(--border);
+      color: var(--text); padding: .5rem .75rem;
+      border-radius: 6px; font-size: 1rem;
+      /* Datepicker-Farbe in Chrome anpassen */
+      color-scheme: dark;
+    }
+    .modal-field input:focus { outline: none; border-color: var(--accent); }
+
+    .modal-error { color: var(--red); font-size: .85rem; min-height: 1.2rem; margin-top: .25rem; }
+
+    .modal-actions { display: flex; gap: .75rem; justify-content: flex-end; margin-top: 1.25rem; }
+    .btn-cancel {
+      background: none; border: 1px solid var(--border); color: var(--muted);
+      padding: .5rem 1.1rem; border-radius: 6px; font-size: .9rem; cursor: pointer;
+      transition: border-color .2s, color .2s;
+    }
+    .btn-cancel:hover { border-color: var(--text); color: var(--text); }
+    .btn-save {
+      background: var(--accent); border: none; color: #fff;
+      padding: .5rem 1.25rem; border-radius: 6px; font-size: .9rem;
+      font-weight: 600; cursor: pointer; transition: opacity .2s;
+    }
+    .btn-save:hover { opacity: .85; }
   </style>
 </head>
 <body>
 
-  <header>
-    <h1>&#x1F3CB;&#xFE0F; Trainings-Tracker</h1>
-  </header>
+<header>
+  <h1>&#x1F3CB;&#xFE0F; Trainings-Tracker</h1>
+</header>
 
-  <main>
+<main>
 
-    <!-- Einchecken / Auschecken -->
-    <section class="checkin-area">
-      <!-- Button wird per JS befüllt und umgeschaltet -->
-      <button id="mainBtn" class="main-btn checkin">Einchecken</button>
-      <!-- Timer zeigt verstrichene Zeit während aktivem Training -->
-      <p id="timer" class="timer"></p>
-    </section>
+  <!-- Einchecken / Auschecken -->
+  <section class="checkin-area">
+    <button id="mainBtn" class="main-btn checkin">Einchecken</button>
+    <p id="timer" class="timer"></p>
+    <!-- CR1: Startzeit des aktiven Check-ins korrigieren -->
+    <button id="activeEditBtn" class="active-edit-btn" onclick="editActiveCheckIn()">&#x270F; Startzeit korrigieren</button>
+  </section>
 
-    <!-- Statistiken -->
-    <section class="stats-area">
-
-      <!-- Tabs zum Umschalten des Zeitraums -->
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-period="week"  role="tab" onclick="setTab('week')">Woche</button>
-        <button class="tab"        data-period="month" role="tab" onclick="setTab('month')">Monat</button>
-        <button class="tab"        data-period="year"  role="tab" onclick="setTab('year')">Jahr</button>
+  <!-- Statistiken -->
+  <section class="stats-area">
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-period="week"  role="tab" onclick="setTab('week')">Woche</button>
+      <button class="tab"        data-period="month" role="tab" onclick="setTab('month')">Monat</button>
+      <button class="tab"        data-period="year"  role="tab" onclick="setTab('year')">Jahr</button>
+    </div>
+    <div class="summary">
+      <div class="summary-item">
+        <span id="count" class="val">0</span>
+        <span class="lbl">Trainings</span>
       </div>
-
-      <!-- Kompakte Zusammenfassung: Anzahl Trainings + Gesamtdauer -->
-      <div class="summary">
-        <div class="summary-item">
-          <span id="count" class="val">0</span>
-          <span class="lbl">Trainings</span>
-        </div>
-        <div class="summary-divider"></div>
-        <div class="summary-item">
-          <span id="total" class="val">–</span>
-          <span class="lbl">Gesamt</span>
-        </div>
+      <div class="summary-divider"></div>
+      <div class="summary-item">
+        <span id="total" class="val">&#x2013;</span>
+        <span class="lbl">Gesamt</span>
       </div>
+    </div>
+    <ul id="entriesList" class="entries-list"></ul>
+  </section>
 
-      <!-- Liste der einzelnen Einträge für den gewählten Zeitraum -->
-      <ul id="entriesList" class="entries-list"></ul>
+  <!-- CSV Export + Import (CR3) -->
+  <div class="export-area">
+    <button class="export-btn" onclick="exportCSV()">&#x2B07; Exportieren</button>
+    <button class="import-btn" onclick="triggerImport()">&#x2B06; Importieren</button>
+    <!-- verstecktes File-Input für Import -->
+    <input type="file" id="csvInput" accept=".csv" style="display:none">
+  </div>
 
-    </section>
+</main>
 
-    <!-- CSV Export -->
-    <div class="export-area">
-      <button class="export-btn" onclick="exportCSV()">&#x2B07; CSV exportieren</button>
+<!-- ======================================================
+     Bearbeiten-Modal (CR1)
+     ====================================================== -->
+<div id="editModal" class="modal-overlay hidden" onclick="handleModalOverlayClick(event)">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h2 id="modalTitle" class="modal-title">Eintrag bearbeiten</h2>
+
+    <div class="modal-field">
+      <label for="editDate">Datum</label>
+      <input type="date" id="editDate" required>
+    </div>
+    <div class="modal-field">
+      <label for="editStart">Start</label>
+      <input type="time" id="editStart" required>
+    </div>
+    <div class="modal-field">
+      <!-- Label-Text wird per JS angepasst (aktiv vs. abgeschlossen) -->
+      <label for="editEnd">
+        Ende
+        <span id="editEndHint" class="optional"></span>
+      </label>
+      <input type="time" id="editEnd">
     </div>
 
-  </main>
+    <p id="editError" class="modal-error"></p>
 
-  <script>
-    // ============================================================
-    // DATENMODELL (localStorage)
-    // ============================================================
-    // "trainings"     → JSON-Array von { id, start, end }
-    //   id:    Timestamp-String des Check-in-Zeitpunkts (eindeutig)
-    //   start: ISO-String (UTC) des Trainingsbeginns
-    //   end:   ISO-String (UTC) des Trainingsendes
-    //   Dauer wird NICHT gespeichert – immer aus end - start berechnet
-    //
-    // "activeCheckIn" → ISO-String des laufenden Check-ins, oder null
-    // ============================================================
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeEditModal()">Abbrechen</button>
+      <button class="btn-save"   onclick="saveEdit()">Speichern</button>
+    </div>
+  </div>
+</div>
 
-    // --- Datenzugriff ---
+<script>
+  // ============================================================
+  // DATENMODELL (localStorage)
+  // ============================================================
+  // "trainings"     → Array von { id, start, end, autoCheckout? }
+  //   id:            ms-Timestamp des Starts als String (eindeutiger Schlüssel)
+  //   start/end:     ISO-String (UTC)
+  //   autoCheckout:  true wenn CR2 automatisch beendet hat (optional)
+  //   Dauer wird NICHT gespeichert – immer aus end - start berechnet
+  //
+  // "activeCheckIn" → ISO-String des laufenden Check-ins, oder null
+  // "checkoutCount" → Integer als String; Anzahl abgeschlossener Trainings (CR4)
+  // ============================================================
 
-    // Alle abgeschlossenen Trainings laden (leeres Array als Fallback)
-    function loadTrainings() {
-      return JSON.parse(localStorage.getItem('trainings') || '[]');
-    }
+  // --- localStorage-Zugriff ---
 
-    // Trainings-Array komplett überschreiben
-    function saveTrainings(trainings) {
-      localStorage.setItem('trainings', JSON.stringify(trainings));
-    }
+  function loadTrainings() {
+    return JSON.parse(localStorage.getItem('trainings') || '[]');
+  }
+  function saveTrainings(trainings) {
+    localStorage.setItem('trainings', JSON.stringify(trainings));
+  }
+  function getActiveCheckIn() {
+    return localStorage.getItem('activeCheckIn');
+  }
+  function setActiveCheckIn(isoString) {
+    if (isoString) localStorage.setItem('activeCheckIn', isoString);
+    else           localStorage.removeItem('activeCheckIn');
+  }
 
-    // Gibt den ISO-String des aktiven Check-ins zurück, oder null
-    function getActiveCheckIn() {
-      return localStorage.getItem('activeCheckIn');
-    }
+  // --- CR4: Export-Zähler ---
 
-    // Aktiven Check-in setzen (null = kein aktiver Check-in)
-    function setActiveCheckIn(isoString) {
-      if (isoString) localStorage.setItem('activeCheckIn', isoString);
-      else           localStorage.removeItem('activeCheckIn');
-    }
+  function getCheckoutCount() {
+    return parseInt(localStorage.getItem('checkoutCount') || '0', 10);
+  }
+  function incrementCheckoutCount() {
+    localStorage.setItem('checkoutCount', String(getCheckoutCount() + 1));
+  }
+  function resetCheckoutCount() {
+    localStorage.removeItem('checkoutCount');
+  }
 
-    // ============================================================
-    // KERN-LOGIK: Ein-/Auschecken
-    // ============================================================
-
-    // Startzeitpunkt merken, Timer starten, UI aktualisieren
-    function checkIn() {
-      setActiveCheckIn(new Date().toISOString());
-      updateUI();
-      startTimer();
-    }
-
-    // Endzeit merken, Eintrag speichern, Timer stoppen
-    function checkOut() {
-      const startISO = getActiveCheckIn();
-      if (!startISO) return; // Schutz: kein aktiver Check-in vorhanden
-
-      const trainings = loadTrainings();
-      trainings.push({
-        id:    String(new Date(startISO).getTime()), // ms-Timestamp als eindeutige ID
-        start: startISO,
-        end:   new Date().toISOString()
-      });
-      saveTrainings(trainings);
-      setActiveCheckIn(null);
-      stopTimer();
-      updateUI();
-    }
-
-    // ============================================================
-    // DAUER-HELPER
-    // ============================================================
-
-    // Gibt die Dauer in ganzen Minuten zurück
-    function calcDuration(startISO, endISO) {
-      return Math.round((new Date(endISO) - new Date(startISO)) / 60000);
-    }
-
-    // Formatiert Minuten als "1h 30m" oder "45m"
-    function formatDuration(minutes) {
-      if (minutes <= 0) return '0m';
-      if (minutes < 60) return minutes + 'm';
-      const h = Math.floor(minutes / 60);
-      const m = minutes % 60;
-      return m > 0 ? h + 'h ' + m + 'm' : h + 'h';
-    }
-
-    // Zahl auf 2 Stellen auffüllen: 7 → "07"
-    function pad(n) { return String(n).padStart(2, '0'); }
-
-    // ============================================================
-    // LIVE-TIMER (während aktivem Training)
-    // ============================================================
-
-    let timerInterval = null; // Referenz auf setInterval, um ihn stoppen zu können
-
-    // Startet den sekündlichen Update-Takt
-    function startTimer() {
-      if (timerInterval) return; // nicht doppelt starten
-      updateTimer();             // sofort einmal rendern, nicht erst nach 1s warten
-      timerInterval = setInterval(updateTimer, 1000);
-    }
-
-    // Stoppt den Timer und leert die Anzeige
-    function stopTimer() {
-      clearInterval(timerInterval);
-      timerInterval = null;
-      document.getElementById('timer').textContent = '';
-    }
-
-    // Berechnet und zeigt die verstrichene Zeit seit Check-in
-    function updateTimer() {
-      const start = getActiveCheckIn();
-      if (!start) return;
-
-      const elapsedSec = Math.floor((Date.now() - new Date(start).getTime()) / 1000);
-      const h = Math.floor(elapsedSec / 3600);
-      const m = Math.floor((elapsedSec % 3600) / 60);
-      const s = elapsedSec % 60;
-
-      document.getElementById('timer').textContent =
-        'Aktiv seit: ' + pad(h) + ':' + pad(m) + ':' + pad(s);
-    }
-
-    // ============================================================
-    // STATISTIKEN & FILTERN
-    // ============================================================
-
-    let currentPeriod = 'week'; // Aktuell gewählter Tab
-
-    // Gibt Montag 00:00 und Sonntag 23:59 der Woche zurück, in der 'date' liegt
-    function getWeekBounds(date) {
-      const d   = new Date(date);
-      const day = d.getDay(); // 0 = Sonntag, 1 = Montag, ...
-      // ISO-Woche: Montag ist Wochenanfang
-      const diffToMonday = (day === 0) ? -6 : 1 - day;
-      const monday = new Date(d);
-      monday.setDate(d.getDate() + diffToMonday);
-      monday.setHours(0, 0, 0, 0);
-      const sunday = new Date(monday);
-      sunday.setDate(monday.getDate() + 6);
-      sunday.setHours(23, 59, 59, 999);
-      return { start: monday, end: sunday };
-    }
-
-    // Filtert Trainings auf den gewählten Zeitraum
-    function filterByPeriod(trainings, period) {
-      const now = new Date();
-
-      if (period === 'week') {
-        const bounds = getWeekBounds(now);
-        return trainings.filter(function(t) {
-          var d = new Date(t.start);
-          return d >= bounds.start && d <= bounds.end;
-        });
+  // ============================================================
+  // MIGRATION: Altdaten ohne ID einmalig ergänzen
+  // ============================================================
+  // Deterministisch: gleicher start → gleiche ID → idempotent
+  function migrateData() {
+    var data = JSON.parse(localStorage.getItem('trainings') || '[]');
+    var changed = false;
+    data.forEach(function(t) {
+      if (!t.id) {
+        t.id = String(new Date(t.start).getTime());
+        changed = true;
       }
-
-      if (period === 'month') {
-        return trainings.filter(function(t) {
-          var d = new Date(t.start);
-          return d.getFullYear() === now.getFullYear()
-              && d.getMonth()    === now.getMonth();
-        });
-      }
-
-      // 'year'
-      return trainings.filter(function(t) {
-        return new Date(t.start).getFullYear() === now.getFullYear();
-      });
-    }
-
-    // Baut Statistik-Zusammenfassung und Eintrags-Liste neu auf
-    function renderStats() {
-      var allTrainings = loadTrainings();
-      var filtered     = filterByPeriod(allTrainings, currentPeriod);
-
-      // Neueste zuerst
-      var sorted = filtered.slice().sort(function(a, b) {
-        return new Date(b.start) - new Date(a.start);
-      });
-
-      // Gesamtdauer in Minuten berechnen
-      var totalMin = sorted.reduce(function(sum, t) {
-        return sum + calcDuration(t.start, t.end);
-      }, 0);
-
-      document.getElementById('count').textContent = sorted.length;
-      document.getElementById('total').textContent = sorted.length > 0 ? formatDuration(totalMin) : '–';
-
-      // Eintrags-Liste aufbauen
-      var list = document.getElementById('entriesList');
-      list.innerHTML = '';
-
-      if (sorted.length === 0) {
-        list.innerHTML = '<li class="empty">Keine Einträge in diesem Zeitraum.</li>';
-        return;
-      }
-
-      var DAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
-
-      sorted.forEach(function(t) {
-        var start    = new Date(t.start);
-        var end      = new Date(t.end);
-        var duration = calcDuration(t.start, t.end);
-
-        var dayName  = DAYS[start.getDay()];
-        var dateStr  = pad(start.getDate()) + '.' + pad(start.getMonth() + 1);
-        var startStr = pad(start.getHours()) + ':' + pad(start.getMinutes());
-        var endStr   = pad(end.getHours())   + ':' + pad(end.getMinutes());
-
-        var li = document.createElement('li');
-        li.className = 'entry';
-        // Alle Werte sind selbst generiert (keine Nutzereingaben) – innerHTML sicher
-        li.innerHTML =
-          '<span class="entry-date">'     + dayName + ' ' + dateStr + '</span>' +
-          '<span class="entry-time">'     + startStr + '–' + endStr + '</span>' +
-          '<span class="entry-duration">' + formatDuration(duration) + '</span>' +
-          '<button class="delete-btn" onclick="deleteEntry(\'' + t.id + '\')" title="Löschen">×</button>';
-        list.appendChild(li);
-      });
-    }
-
-    // Einzelnen Eintrag per ID löschen (mit Bestätigung)
-    function deleteEntry(id) {
-      if (!confirm('Diesen Eintrag wirklich löschen?')) return;
-      saveTrainings(loadTrainings().filter(function(t) { return t.id !== id; }));
-      renderStats();
-    }
-
-    // ============================================================
-    // CSV-EXPORT
-    // ============================================================
-
-    // Erstellt eine CSV-Datei aus allen Trainings und löst Download aus.
-    // Das BOM-Zeichen am Anfang sorgt dafür, dass Excel Umlaute korrekt liest.
-    function exportCSV() {
-      var trainings = loadTrainings();
-
-      if (trainings.length === 0) {
-        alert('Keine Daten zum Exportieren vorhanden.');
-        return;
-      }
-
-      var DAYS_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
-
-      var header = 'ID,Datum,Wochentag,Start,Ende,Dauer (Min),Dauer';
-
-      var rows = trainings
-        .slice()
-        .sort(function(a, b) { return new Date(a.start) - new Date(b.start); })
-        .map(function(t) {
-          var start    = new Date(t.start);
-          var end      = new Date(t.end);
-          var duration = calcDuration(t.start, t.end);
-          var dateStr  = start.getFullYear() + '-' + pad(start.getMonth() + 1) + '-' + pad(start.getDate());
-          var startStr = pad(start.getHours()) + ':' + pad(start.getMinutes());
-          var endStr   = pad(end.getHours())   + ':' + pad(end.getMinutes());
-          return t.id + ',' + dateStr + ',' + DAYS_LONG[start.getDay()] + ',' +
-                 startStr + ',' + endStr + ',' + duration + ',' + formatDuration(duration);
-        });
-
-      var csv  = [header].concat(rows).join('\n');
-      // '﻿' = UTF-8 BOM → Excel erkennt Umlaute korrekt
-      var blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
-      var url  = URL.createObjectURL(blob);
-      var a    = document.createElement('a');
-      a.href     = url;
-      a.download = 'trainings-' + new Date().toISOString().slice(0, 10) + '.csv';
-      a.click();
-      URL.revokeObjectURL(url); // Blob-URL sofort freigeben
-    }
-
-    // ============================================================
-    // UI-AKTUALISIERUNG
-    // ============================================================
-
-    // Synchronisiert Button und Statistiken mit dem localStorage-Zustand
-    function updateUI() {
-      var active = getActiveCheckIn();
-      var btn    = document.getElementById('mainBtn');
-
-      if (active) {
-        btn.textContent = 'Auschecken';
-        btn.className   = 'main-btn checkout';
-        btn.onclick     = checkOut;
-      } else {
-        btn.textContent = 'Einchecken';
-        btn.className   = 'main-btn checkin';
-        btn.onclick     = checkIn;
-      }
-
-      renderStats();
-    }
-
-    // Tab-Wechsel: aktiven Tab markieren und Statistiken neu rendern
-    function setTab(period) {
-      currentPeriod = period;
-      document.querySelectorAll('.tab').forEach(function(t) {
-        t.classList.remove('active');
-      });
-      document.querySelector('[data-period="' + period + '"]').classList.add('active');
-      renderStats();
-    }
-
-    // ============================================================
-    // INITIALISIERUNG
-    // ============================================================
-
-    document.addEventListener('DOMContentLoaded', function() {
-
-      // Service Worker registrieren (funktioniert nur über HTTP/HTTPS, nicht file://)
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('sw.js').catch(function() {
-          // Fehler still ignorieren – tritt lokal über file:// auf
-        });
-      }
-
-      // UI auf gespeicherten Zustand setzen (z.B. nach Seiten-Reload)
-      updateUI();
-
-      // Falls beim Laden noch ein Check-in offen ist, Timer wieder starten
-      if (getActiveCheckIn()) startTimer();
     });
-  </script>
+    if (changed) localStorage.setItem('trainings', JSON.stringify(data));
+  }
+
+  // ============================================================
+  // KERN-LOGIK: Ein-/Auschecken
+  // ============================================================
+
+  // Gemeinsame Abschluss-Logik für normalen Check-out, Auto-Auscheck (CR2)
+  // und das Bearbeiten eines offenen Eintrags mit Endzeit (CR1).
+  function finishCheckIn(endISO, isAuto) {
+    var startISO = getActiveCheckIn();
+    if (!startISO) return;
+
+    var entry = {
+      id:    String(new Date(startISO).getTime()),
+      start: startISO,
+      end:   endISO
+    };
+    if (isAuto) entry.autoCheckout = true; // sichtbares Badge (CR2)
+
+    var trainings = loadTrainings();
+    trainings.push(entry);
+    saveTrainings(trainings);
+
+    setActiveCheckIn(null);
+    stopTimer();
+    incrementCheckoutCount(); // CR4
+    checkExportReminder();    // CR4 – prüft ob 5er-Grenze erreicht
+    updateUI();
+  }
+
+  // Normales Einchecken: Startzeitpunkt merken
+  function checkIn() {
+    setActiveCheckIn(new Date().toISOString());
+    updateUI();
+    startTimer();
+  }
+
+  // Normaler Check-out: delegiert an finishCheckIn mit jetzt als Endzeit
+  function checkOut() {
+    finishCheckIn(new Date().toISOString(), false);
+  }
+
+  // ============================================================
+  // CR4: EXPORT-ERINNERUNG
+  // ============================================================
+
+  // Fragt nach jedem 5. abgeschlossenen Training, ob exportiert werden soll.
+  // setTimeout damit updateUI() zuerst rendert, bevor confirm() blockiert.
+  function checkExportReminder() {
+    var count = getCheckoutCount();
+    if (count > 0 && count % 5 === 0) {
+      setTimeout(function() {
+        if (confirm(count + ' Trainings absolviert – jetzt exportieren?')) {
+          exportCSV(); // exportCSV setzt Zähler zurück
+        }
+      }, 150);
+    }
+  }
+
+  // ============================================================
+  // CR2: AUTO-AUSCHECK NACH 3 STUNDEN
+  // ============================================================
+
+  var AUTO_CHECKOUT_MS = 3 * 60 * 60 * 1000; // 3 h in Millisekunden
+
+  // Prüft ob ein offener Check-in älter als 3h ist; schließt ihn dann automatisch ab.
+  // Wird beim App-Start UND sekündlich im Timer aufgerufen.
+  function autoCheckoutIfExpired() {
+    var startISO = getActiveCheckIn();
+    if (!startISO) return;
+    var elapsed = Date.now() - new Date(startISO).getTime();
+    if (elapsed >= AUTO_CHECKOUT_MS) {
+      // Endzeit = Start + 3h (nicht jetzt, da sonst Dauer > 3h wäre)
+      var endISO = new Date(new Date(startISO).getTime() + AUTO_CHECKOUT_MS).toISOString();
+      finishCheckIn(endISO, true);
+    }
+  }
+
+  // ============================================================
+  // DAUER-HELPER
+  // ============================================================
+
+  function calcDuration(startISO, endISO) {
+    return Math.round((new Date(endISO) - new Date(startISO)) / 60000);
+  }
+
+  function formatDuration(minutes) {
+    if (minutes <= 0) return '0m';
+    if (minutes < 60) return minutes + 'm';
+    var h = Math.floor(minutes / 60);
+    var m = minutes % 60;
+    return m > 0 ? h + 'h ' + m + 'm' : h + 'h';
+  }
+
+  // Zahl auf 2 Stellen auffüllen: 7 → "07"
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  // ============================================================
+  // LIVE-TIMER
+  // ============================================================
+
+  var timerInterval = null;
+
+  function startTimer() {
+    if (timerInterval) return;
+    updateTimer();
+    timerInterval = setInterval(updateTimer, 1000);
+  }
+
+  function stopTimer() {
+    clearInterval(timerInterval);
+    timerInterval = null;
+    document.getElementById('timer').textContent = '';
+  }
+
+  function updateTimer() {
+    // CR2: live prüfen ob 3h-Grenze überschritten wurde
+    autoCheckoutIfExpired();
+
+    var start = getActiveCheckIn();
+    if (!start) return;
+
+    var elapsedSec = Math.floor((Date.now() - new Date(start).getTime()) / 1000);
+    var h = Math.floor(elapsedSec / 3600);
+    var m = Math.floor((elapsedSec % 3600) / 60);
+    var s = elapsedSec % 60;
+
+    document.getElementById('timer').textContent =
+      'Aktiv seit: ' + pad(h) + ':' + pad(m) + ':' + pad(s);
+  }
+
+  // ============================================================
+  // CR1: VALIDIERUNGS-HELPER (geteilt mit CR3 CSV-Import)
+  // ============================================================
+
+  // Parst "2026-06-10" + "09:00" zu einem lokalen Date-Objekt
+  function parseLocalDateTime(dateStr, timeStr) {
+    var dp = dateStr.split('-').map(Number);
+    var tp = timeStr.split(':').map(Number);
+    if (dp.length < 3 || tp.length < 2) return new Date(NaN);
+    return new Date(dp[0], dp[1] - 1, dp[2], tp[0], tp[1], 0, 0);
+  }
+
+  // Gibt null zurück (= OK) oder eine Fehlermeldung als String.
+  // endDate darf null sein (= offener Eintrag ohne Ende).
+  function validateEntryTimes(startDate, endDate) {
+    if (!startDate || isNaN(startDate.getTime())) return 'Ungültiges Startdatum oder -uhrzeit.';
+    if (endDate !== null) {
+      if (isNaN(endDate.getTime())) return 'Ungültige Endzeit.';
+      if (endDate <= startDate) return 'Endzeit muss nach der Startzeit liegen.';
+    }
+    return null; // kein Fehler
+  }
+
+  // ============================================================
+  // CR1: BEARBEITEN-MODAL
+  // ============================================================
+
+  var editingId = null; // ID des aktuell bearbeiteten Eintrags
+
+  // Öffnet das Modal für den aktiven (offenen) Check-in
+  function editActiveCheckIn() {
+    var activeISO = getActiveCheckIn();
+    if (!activeISO) return;
+    openEditModal(String(new Date(activeISO).getTime()));
+  }
+
+  // Modal öffnen und mit den Daten des Eintrags befüllen
+  function openEditModal(id) {
+    editingId = id;
+
+    var activeISO = getActiveCheckIn();
+    var isActive  = activeISO && String(new Date(activeISO).getTime()) === id;
+
+    var startISO, endISO;
+    if (isActive) {
+      startISO = activeISO;
+      endISO   = null; // offen: kein End-Datum
+    } else {
+      var t = loadTrainings().find(function(entry) { return entry.id === id; });
+      if (!t) return;
+      startISO = t.start;
+      endISO   = t.end;
+    }
+
+    // Formular befüllen (Datum und Zeit im lokalen Format)
+    var s = new Date(startISO);
+    document.getElementById('editDate').value  =
+      s.getFullYear() + '-' + pad(s.getMonth() + 1) + '-' + pad(s.getDate());
+    document.getElementById('editStart').value =
+      pad(s.getHours()) + ':' + pad(s.getMinutes());
+    document.getElementById('editEnd').value   = endISO
+      ? pad(new Date(endISO).getHours()) + ':' + pad(new Date(endISO).getMinutes())
+      : '';
+
+    // Hinweis für offene Einträge: Ende ist optional
+    document.getElementById('editEndHint').textContent = isActive ? '(leer = weiter offen)' : '';
+    document.getElementById('editError').textContent   = '';
+
+    document.getElementById('editModal').classList.remove('hidden');
+  }
+
+  function closeEditModal() {
+    document.getElementById('editModal').classList.add('hidden');
+    editingId = null;
+  }
+
+  // Klick auf den dunklen Overlay-Hintergrund schließt das Modal
+  function handleModalOverlayClick(e) {
+    if (e.target === document.getElementById('editModal')) closeEditModal();
+  }
+
+  // Bearbeiteten Eintrag validieren und speichern
+  function saveEdit() {
+    var dateStr  = document.getElementById('editDate').value;
+    var startStr = document.getElementById('editStart').value;
+    var endStr   = document.getElementById('editEnd').value.trim();
+
+    if (!dateStr || !startStr) {
+      document.getElementById('editError').textContent = 'Datum und Startzeit sind Pflichtfelder.';
+      return;
+    }
+
+    var newStart = parseLocalDateTime(dateStr, startStr);
+    var newEnd   = endStr ? parseLocalDateTime(dateStr, endStr) : null;
+
+    // Mitternacht-Korrektur: Ende < Start → Ende ist am nächsten Tag
+    if (newEnd && newEnd <= newStart) {
+      newEnd = new Date(newEnd.getTime() + 24 * 60 * 60 * 1000);
+    }
+
+    var err = validateEntryTimes(newStart, newEnd);
+    if (err) {
+      document.getElementById('editError').textContent = err;
+      return;
+    }
+
+    var newStartISO = newStart.toISOString();
+
+    // Ist es der aktive (offene) Check-in?
+    var activeISO = getActiveCheckIn();
+    var isActive  = activeISO && String(new Date(activeISO).getTime()) === editingId;
+
+    if (isActive) {
+      setActiveCheckIn(newStartISO); // Startzeit des aktiven Check-ins korrigieren
+      if (newEnd) {
+        // Endzeit angegeben → Eintrag abschließen (teilt Logik mit checkOut)
+        finishCheckIn(newEnd.toISOString(), false);
+      } else {
+        // Kein Ende → weiterhin offen, Timer läuft mit neuer Startzeit weiter
+        updateUI();
+      }
+    } else {
+      // Abgeschlossenen Eintrag in-place aktualisieren (kein neuer Check-out)
+      var trainings = loadTrainings();
+      var idx = trainings.findIndex(function(t) { return t.id === editingId; });
+      if (idx >= 0) {
+        trainings[idx] = {
+          id:    editingId,
+          start: newStartISO,
+          end:   newEnd.toISOString(),
+          autoCheckout: false // manuelle Korrektur → auto-Badge entfernen
+        };
+        saveTrainings(trainings);
+      }
+      updateUI();
+    }
+
+    closeEditModal();
+  }
+
+  // ============================================================
+  // STATISTIKEN & FILTERN
+  // ============================================================
+
+  var currentPeriod = 'week';
+
+  function getWeekBounds(date) {
+    var d   = new Date(date);
+    var day = d.getDay(); // 0 = Sonntag
+    var diffToMonday = (day === 0) ? -6 : 1 - day; // ISO: Montag = Wochenanfang
+    var monday = new Date(d);
+    monday.setDate(d.getDate() + diffToMonday);
+    monday.setHours(0, 0, 0, 0);
+    var sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
+    sunday.setHours(23, 59, 59, 999);
+    return { start: monday, end: sunday };
+  }
+
+  function filterByPeriod(trainings, period) {
+    var now = new Date();
+    if (period === 'week') {
+      var bounds = getWeekBounds(now);
+      return trainings.filter(function(t) {
+        var d = new Date(t.start);
+        return d >= bounds.start && d <= bounds.end;
+      });
+    }
+    if (period === 'month') {
+      return trainings.filter(function(t) {
+        var d = new Date(t.start);
+        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+      });
+    }
+    // 'year'
+    return trainings.filter(function(t) {
+      return new Date(t.start).getFullYear() === now.getFullYear();
+    });
+  }
+
+  // Baut Zusammenfassung und Eintrags-Liste neu auf
+  function renderStats() {
+    // Nur abgeschlossene Einträge (mit end) in Statistiken zeigen
+    var completed = loadTrainings().filter(function(t) { return t.end; });
+    var filtered  = filterByPeriod(completed, currentPeriod);
+    var sorted    = filtered.slice().sort(function(a, b) {
+      return new Date(b.start) - new Date(a.start); // neueste zuerst
+    });
+
+    var totalMin = sorted.reduce(function(sum, t) {
+      return sum + calcDuration(t.start, t.end);
+    }, 0);
+
+    document.getElementById('count').textContent = sorted.length;
+    document.getElementById('total').textContent = sorted.length > 0 ? formatDuration(totalMin) : '–';
+
+    var list = document.getElementById('entriesList');
+    list.innerHTML = '';
+
+    if (sorted.length === 0) {
+      list.innerHTML = '<li class="empty">Keine Einträge in diesem Zeitraum.</li>';
+      return;
+    }
+
+    var DAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+
+    sorted.forEach(function(t) {
+      var start    = new Date(t.start);
+      var end      = new Date(t.end);
+      var duration = calcDuration(t.start, t.end);
+
+      var dayName  = DAYS[start.getDay()];
+      var dateStr  = pad(start.getDate()) + '.' + pad(start.getMonth() + 1);
+      var startStr = pad(start.getHours()) + ':' + pad(start.getMinutes());
+      var endStr   = pad(end.getHours())   + ':' + pad(end.getMinutes());
+
+      // CR2: Badge für automatisch beendete Einträge
+      var badge = t.autoCheckout ? '<span class="auto-badge">auto</span> ' : '';
+
+      var li = document.createElement('li');
+      li.className = 'entry';
+      // Werte sind selbst generiert (keine Nutzereingaben) – innerHTML sicher
+      li.innerHTML =
+        '<span class="entry-date">'     + dayName + ' ' + dateStr + '</span>' +
+        '<span class="entry-time">'     + badge + startStr + '–' + endStr + '</span>' +
+        '<span class="entry-duration">' + formatDuration(duration) + '</span>' +
+        '<button class="edit-btn"   onclick="openEditModal(\'' + t.id + '\')" title="Bearbeiten">&#x270F;</button>' +
+        '<button class="delete-btn" onclick="deleteEntry(\''   + t.id + '\')" title="Löschen">&#xD7;</button>';
+      list.appendChild(li);
+    });
+  }
+
+  function deleteEntry(id) {
+    if (!confirm('Diesen Eintrag wirklich löschen?')) return;
+    saveTrainings(loadTrainings().filter(function(t) { return t.id !== id; }));
+    renderStats();
+  }
+
+  // ============================================================
+  // CSV-EXPORT
+  // ============================================================
+
+  function exportCSV() {
+    var trainings = loadTrainings().filter(function(t) { return t.end; });
+
+    if (trainings.length === 0) {
+      alert('Keine Daten zum Exportieren vorhanden.');
+      return;
+    }
+
+    var DAYS_LONG = ['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+    var header    = 'ID,Datum,Wochentag,Start,Ende,Dauer (Min),Dauer';
+
+    var rows = trainings
+      .slice()
+      .sort(function(a, b) { return new Date(a.start) - new Date(b.start); })
+      .map(function(t) {
+        var s        = new Date(t.start);
+        var e        = new Date(t.end);
+        var duration = calcDuration(t.start, t.end);
+        var dateStr  = s.getFullYear() + '-' + pad(s.getMonth()+1) + '-' + pad(s.getDate());
+        var startStr = pad(s.getHours()) + ':' + pad(s.getMinutes());
+        var endStr   = pad(e.getHours()) + ':' + pad(e.getMinutes());
+        return t.id + ',' + dateStr + ',' + DAYS_LONG[s.getDay()] + ',' +
+               startStr + ',' + endStr + ',' + duration + ',' + formatDuration(duration);
+      });
+
+    var csv  = [header].concat(rows).join('\n');
+    // BOM (﻿) → Excel öffnet Umlaute korrekt
+    var blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+    var url  = URL.createObjectURL(blob);
+    var a    = document.createElement('a');
+    a.href     = url;
+    a.download = 'trainings-' + new Date().toISOString().slice(0, 10) + '.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+
+    // CR4: Zähler nach erfolgtem Export zurücksetzen
+    resetCheckoutCount();
+  }
+
+  // ============================================================
+  // CR3: CSV-IMPORT
+  // ============================================================
+
+  // Öffnet den Datei-Dialog programmatisch
+  function triggerImport() {
+    document.getElementById('csvInput').click();
+  }
+
+  // Wird aufgerufen, wenn der Nutzer eine Datei ausgewählt hat
+  function handleFileSelect(event) {
+    var file = event.target.files[0];
+    if (!file) return;
+    event.target.value = ''; // zurücksetzen, damit dieselbe Datei nochmals wählbar ist
+
+    var reader = new FileReader();
+    reader.onload = function(e) { importCSV(e.target.result); };
+    reader.readAsText(file, 'UTF-8');
+  }
+
+  // Parst, validiert und importiert eine CSV-Datei.
+  // Strategie: alles-oder-nichts – bei einem Fehler wird nichts importiert.
+  function importCSV(text) {
+    // UTF-8 BOM entfernen falls vorhanden
+    text = text.replace(/^﻿/, '');
+
+    var lines = text.split(/\r?\n/).filter(function(l) { return l.trim() !== ''; });
+    if (lines.length < 2) {
+      alert('Die Datei enthält keine Daten.');
+      return;
+    }
+
+    // Header-Zeile streng validieren – muss exakt dem Export-Format entsprechen
+    var expectedHeader = 'ID,Datum,Wochentag,Start,Ende,Dauer (Min),Dauer';
+    if (lines[0].trim() !== expectedHeader) {
+      alert('Ungültiges CSV-Format.\n\nErwartet:\n' + expectedHeader +
+            '\n\nGefunden:\n' + lines[0].slice(0, 80));
+      return;
+    }
+
+    var existing = loadTrainings();
+
+    // Duplikat-Schlüssel: lokales Datum (YYYY-MM-DD) + Startzeit (HH:MM)
+    function makeKey(isoString) {
+      var d = new Date(isoString);
+      return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) +
+             'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+    var existingKeys = existing.map(function(t) { return makeKey(t.start); });
+
+    var toImport = [];
+    var skipped  = 0;
+
+    for (var i = 1; i < lines.length; i++) {
+      var cols = lines[i].split(',');
+
+      // Mindestens 5 Spalten: ID, Datum, Wochentag, Start, Ende
+      if (cols.length < 5) {
+        alert('Fehler in Zeile ' + (i+1) + ': Zu wenige Spalten.\nNichts wurde importiert.');
+        return;
+      }
+
+      var dateStr  = cols[1].trim();
+      var startStr = cols[3].trim();
+      var endStr   = cols[4].trim();
+
+      if (!dateStr || !startStr || !endStr) {
+        alert('Fehler in Zeile ' + (i+1) + ': Leeres Pflichtfeld.\nNichts wurde importiert.');
+        return;
+      }
+
+      var startDate = parseLocalDateTime(dateStr, startStr);
+      var endDate   = parseLocalDateTime(dateStr, endStr);
+
+      // Mitternacht-Korrektur: Ende auf nächsten Tag verschieben falls nötig
+      if (!isNaN(endDate.getTime()) && endDate <= startDate) {
+        endDate = new Date(endDate.getTime() + 24 * 60 * 60 * 1000);
+      }
+
+      var err = validateEntryTimes(startDate, endDate);
+      if (err) {
+        alert('Fehler in Zeile ' + (i+1) + ': ' + err + '\nNichts wurde importiert.');
+        return;
+      }
+
+      var startISO = startDate.toISOString();
+      var key      = makeKey(startISO);
+
+      // Duplikat? → überspringen
+      if (existingKeys.indexOf(key) >= 0) {
+        skipped++;
+        continue;
+      }
+
+      toImport.push({
+        id:    String(startDate.getTime()), // neue ID aus Startzeit ableiten
+        start: startISO,
+        end:   endDate.toISOString()
+      });
+      existingKeys.push(key); // auch innerhalb der Import-Datei auf Duplikate prüfen
+    }
+
+    if (toImport.length === 0) {
+      alert('Keine neuen Einträge gefunden.\n' + skipped + ' Duplikat(e) übersprungen.');
+      return;
+    }
+
+    saveTrainings(existing.concat(toImport));
+    updateUI();
+
+    var msg = toImport.length + ' Eintr' + (toImport.length === 1 ? 'ag' : 'äge') + ' importiert';
+    if (skipped > 0) msg += ', ' + skipped + ' Duplikat(e) übersprungen';
+    alert(msg + '.');
+  }
+
+  // ============================================================
+  // UI-AKTUALISIERUNG
+  // ============================================================
+
+  function updateUI() {
+    var active = getActiveCheckIn();
+    var btn    = document.getElementById('mainBtn');
+    var editActive = document.getElementById('activeEditBtn');
+
+    if (active) {
+      btn.textContent      = 'Auschecken';
+      btn.className        = 'main-btn checkout';
+      btn.onclick          = checkOut;
+      editActive.style.display = 'inline-block'; // CR1: Startzeit-Korrektur anbieten
+    } else {
+      btn.textContent      = 'Einchecken';
+      btn.className        = 'main-btn checkin';
+      btn.onclick          = checkIn;
+      editActive.style.display = 'none';
+    }
+
+    renderStats();
+  }
+
+  function setTab(period) {
+    currentPeriod = period;
+    document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
+    document.querySelector('[data-period="' + period + '"]').classList.add('active');
+    renderStats();
+  }
+
+  // ============================================================
+  // INITIALISIERUNG
+  // ============================================================
+
+  document.addEventListener('DOMContentLoaded', function() {
+
+    // Service Worker für PWA (nur über HTTP/HTTPS aktiv, nicht file://)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(function() {});
+    }
+
+    // Altdaten-Migration: fehlende IDs einmalig ergänzen
+    migrateData();
+
+    // CR2: beim App-Start sofort prüfen ob ein Check-in vergessen wurde
+    autoCheckoutIfExpired();
+
+    // UI auf gespeicherten Zustand setzen
+    updateUI();
+
+    // Falls ein Check-in offen ist, Live-Timer starten
+    if (getActiveCheckIn()) startTimer();
+
+    // CR3: Datei-Auswahl-Listener
+    document.getElementById('csvInput').addEventListener('change', handleFileSelect);
+
+    // ESC schließt das Edit-Modal
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') closeEditModal();
+    });
+  });
+</script>
 
 </body>
 </html>
