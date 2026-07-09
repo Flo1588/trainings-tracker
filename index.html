@@ -187,7 +187,9 @@
     }
     .modal-field .optional { font-style: italic; }
     .modal-field input[type="date"],
-    .modal-field input[type="time"] {
+    .modal-field input[type="time"],
+    .modal-field input[type="number"],
+    .modal-field select {
       width: 100%;
       background: var(--card2); border: 1px solid var(--border);
       color: var(--text); padding: .5rem .75rem;
@@ -195,9 +197,29 @@
       /* Datepicker-Farbe in Chrome anpassen */
       color-scheme: dark;
     }
-    .modal-field input:focus { outline: none; border-color: var(--accent); }
+    .modal-field input:focus, .modal-field select:focus { outline: none; border-color: var(--accent); }
 
     .modal-error { color: var(--red); font-size: .85rem; min-height: 1.2rem; margin-top: .25rem; }
+    /* CR1: Brutto/Pause/Netto-Vorschau im Bearbeiten-Modal */
+    .modal-info { color: var(--muted); font-size: .8rem; min-height: 1.1rem; margin-top: -.4rem; margin-bottom: .9rem; }
+
+    /* CR2: Auswahl-Buttons im Anfahrt-Dialog */
+    .commute-options { display: flex; flex-direction: column; gap: .6rem; margin-bottom: 1.25rem; }
+    .commute-option {
+      background: var(--card2); border: 1px solid var(--border); color: var(--text);
+      padding: .75rem 1rem; border-radius: 8px; font-size: .95rem; text-align: left;
+      cursor: pointer; transition: border-color .2s, background .2s;
+    }
+    .commute-option:hover { border-color: var(--accent); background: var(--card); }
+
+    /* CR2: Badge für Anfahrtsart in der Eintragsliste */
+    .commute-badge {
+      font-size: .65rem;
+      background: rgba(108,99,255,.15); color: var(--accent);
+      border: 1px solid rgba(108,99,255,.4);
+      border-radius: 4px; padding: 1px 5px;
+      vertical-align: middle;
+    }
 
     .modal-actions { display: flex; gap: .75rem; justify-content: flex-end; margin-top: 1.25rem; }
     .btn-cancel {
@@ -270,11 +292,11 @@
 
     <div class="modal-field">
       <label for="editDate">Datum</label>
-      <input type="date" id="editDate" required>
+      <input type="date" id="editDate" required oninput="updateDurationPreview()">
     </div>
     <div class="modal-field">
       <label for="editStart">Start</label>
-      <input type="time" id="editStart" required>
+      <input type="time" id="editStart" required oninput="updateDurationPreview()">
     </div>
     <div class="modal-field">
       <!-- Label-Text wird per JS angepasst (aktiv vs. abgeschlossen) -->
@@ -282,9 +304,24 @@
         Ende
         <span id="editEndHint" class="optional"></span>
       </label>
-      <input type="time" id="editEnd">
+      <input type="time" id="editEnd" oninput="updateDurationPreview()">
+    </div>
+    <div class="modal-field">
+      <label for="editPause">Pause (Min.)</label>
+      <input type="number" id="editPause" min="0" step="1" placeholder="0" oninput="updateDurationPreview()">
+    </div>
+    <div class="modal-field">
+      <label for="editCommute">Anfahrt</label>
+      <select id="editCommute">
+        <option value="">– keine Angabe –</option>
+        <option value="Auto">Auto</option>
+        <option value="Fahrrad">Fahrrad</option>
+        <option value="ÖPNV">ÖPNV</option>
+        <option value="zu Fuß">zu Fuß</option>
+      </select>
     </div>
 
+    <p id="editDurationInfo" class="modal-info"></p>
     <p id="editError" class="modal-error"></p>
 
     <div class="modal-actions">
@@ -294,18 +331,41 @@
   </div>
 </div>
 
+<!-- ======================================================
+     Anfahrt-Dialog (CR2) – erscheint beim Einchecken
+     ====================================================== -->
+<div id="commuteModal" class="modal-overlay hidden" onclick="handleCommuteOverlayClick(event)">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="commuteTitle">
+    <h2 id="commuteTitle" class="modal-title">Wie bist du angereist?</h2>
+
+    <div class="commute-options">
+      <button class="commute-option" onclick="selectCommute('Auto')">&#x1F697; Auto</button>
+      <button class="commute-option" onclick="selectCommute('Fahrrad')">&#x1F6B2; Fahrrad</button>
+      <button class="commute-option" onclick="selectCommute('ÖPNV')">&#x1F68C; ÖPNV</button>
+      <button class="commute-option" onclick="selectCommute('zu Fuß')">&#x1F6B6; zu Fuß</button>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="selectCommute(null)">Überspringen</button>
+    </div>
+  </div>
+</div>
+
 <script>
   // ============================================================
   // DATENMODELL (localStorage)
   // ============================================================
-  // "trainings"     → Array von { id, start, end, autoCheckout? }
+  // "trainings"     → Array von { id, start, end, autoCheckout?, pause?, commute? }
   //   id:            ms-Timestamp des Starts als String (eindeutiger Schlüssel)
   //   start/end:     ISO-String (UTC)
-  //   autoCheckout:  true wenn CR2 automatisch beendet hat (optional)
-  //   Dauer wird NICHT gespeichert – immer aus end - start berechnet
+  //   autoCheckout:  true wenn CR2 (3h-Timeout) automatisch beendet hat (optional)
+  //   pause:         Pause in Minuten (optional, nur gesetzt wenn > 0)
+  //   commute:       Anfahrtsart 'Auto'|'Fahrrad'|'ÖPNV'|'zu Fuß' (optional, nur gesetzt wenn gewählt)
+  //   Brutto/Netto werden NICHT gespeichert – immer aus end - start (- pause) berechnet
   //
-  // "activeCheckIn" → ISO-String des laufenden Check-ins, oder null
-  // "checkoutCount" → Integer als String; Anzahl abgeschlossener Trainings (CR4)
+  // "activeCheckIn"     → ISO-String des laufenden Check-ins, oder null
+  // "activeCheckInMeta" → JSON { commute } für den laufenden Check-in, oder null
+  // "checkoutCount"     → Integer als String; Anzahl abgeschlossener Trainings (CR4)
   // ============================================================
 
   // --- localStorage-Zugriff ---
@@ -322,6 +382,13 @@
   function setActiveCheckIn(isoString) {
     if (isoString) localStorage.setItem('activeCheckIn', isoString);
     else           localStorage.removeItem('activeCheckIn');
+  }
+  function getActiveCheckInMeta() {
+    return JSON.parse(localStorage.getItem('activeCheckInMeta') || '{}');
+  }
+  function setActiveCheckInMeta(meta) {
+    if (meta) localStorage.setItem('activeCheckInMeta', JSON.stringify(meta));
+    else      localStorage.removeItem('activeCheckInMeta');
   }
 
   // --- CR4: Export-Zähler ---
@@ -362,29 +429,48 @@
     var startISO = getActiveCheckIn();
     if (!startISO) return;
 
+    var meta = getActiveCheckInMeta();
+    var pauseMin = meta.pause || 0;
+
     var entry = {
       id:    String(new Date(startISO).getTime()),
       start: startISO,
       end:   endISO
     };
-    if (isAuto) entry.autoCheckout = true; // sichtbares Badge (CR2)
+    if (isAuto) entry.autoCheckout = true; // sichtbares Badge (CR2 Auto-Auscheck)
+    if (pauseMin > 0) entry.pause = pauseMin;   // CR1
+    if (meta.commute) entry.commute = meta.commute; // CR2 Anfahrt
 
     var trainings = loadTrainings();
     trainings.push(entry);
     saveTrainings(trainings);
 
     setActiveCheckIn(null);
+    setActiveCheckInMeta(null);
     stopTimer();
     incrementCheckoutCount(); // CR4
     checkExportReminder();    // CR4 – prüft ob 5er-Grenze erreicht
     updateUI();
   }
 
-  // Normales Einchecken: Startzeitpunkt merken
+  // Klick auf "Einchecken": zuerst Anfahrt-Dialog zeigen (CR2)
   function checkIn() {
+    document.getElementById('commuteModal').classList.remove('hidden');
+  }
+
+  // Anfahrt gewählt (oder "Überspringen" → commute === null): Check-in jetzt tatsächlich starten
+  function selectCommute(commute) {
+    document.getElementById('commuteModal').classList.add('hidden');
     setActiveCheckIn(new Date().toISOString());
+    setActiveCheckInMeta({ commute: commute || '' });
     updateUI();
     startTimer();
+  }
+
+  function handleCommuteOverlayClick(e) {
+    if (e.target === document.getElementById('commuteModal')) {
+      document.getElementById('commuteModal').classList.add('hidden');
+    }
   }
 
   // Normaler Check-out: delegiert an finishCheckIn mit jetzt als Endzeit
@@ -434,6 +520,13 @@
 
   function calcDuration(startISO, endISO) {
     return Math.round((new Date(endISO) - new Date(startISO)) / 60000);
+  }
+
+  // CR1: Netto-Dauer eines Eintrags (Brutto minus Pause).
+  // Math.max schützt vor fehlerhaften Altdaten/Importen (Pause > Brutto).
+  function calcNetDuration(t) {
+    var brutto = calcDuration(t.start, t.end);
+    return Math.max(0, brutto - (t.pause || 0));
   }
 
   function formatDuration(minutes) {
@@ -524,15 +617,20 @@
     var activeISO = getActiveCheckIn();
     var isActive  = activeISO && String(new Date(activeISO).getTime()) === id;
 
-    var startISO, endISO;
+    var startISO, endISO, pauseVal, commuteVal;
     if (isActive) {
       startISO = activeISO;
       endISO   = null; // offen: kein End-Datum
+      var meta = getActiveCheckInMeta();
+      pauseVal   = meta.pause || '';
+      commuteVal = meta.commute || '';
     } else {
       var t = loadTrainings().find(function(entry) { return entry.id === id; });
       if (!t) return;
-      startISO = t.start;
-      endISO   = t.end;
+      startISO   = t.start;
+      endISO     = t.end;
+      pauseVal   = t.pause || '';
+      commuteVal = t.commute || '';
     }
 
     // Formular befüllen (Datum und Zeit im lokalen Format)
@@ -544,12 +642,47 @@
     document.getElementById('editEnd').value   = endISO
       ? pad(new Date(endISO).getHours()) + ':' + pad(new Date(endISO).getMinutes())
       : '';
+    document.getElementById('editPause').value   = pauseVal;
+    document.getElementById('editCommute').value = commuteVal;
 
     // Hinweis für offene Einträge: Ende ist optional
     document.getElementById('editEndHint').textContent = isActive ? '(leer = weiter offen)' : '';
     document.getElementById('editError').textContent   = '';
 
     document.getElementById('editModal').classList.remove('hidden');
+    updateDurationPreview();
+  }
+
+  // CR1: Brutto/Pause/Netto-Vorschau im Bearbeiten-Modal live aktualisieren
+  function updateDurationPreview() {
+    var dateStr  = document.getElementById('editDate').value;
+    var startStr = document.getElementById('editStart').value;
+    var endStr   = document.getElementById('editEnd').value.trim();
+    var info     = document.getElementById('editDurationInfo');
+
+    if (!dateStr || !startStr || !endStr) {
+      info.textContent = '';
+      return;
+    }
+
+    var start = parseLocalDateTime(dateStr, startStr);
+    var end   = parseLocalDateTime(dateStr, endStr);
+    if (end <= start) end = new Date(end.getTime() + 24 * 60 * 60 * 1000);
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      info.textContent = '';
+      return;
+    }
+
+    var pauseStr = document.getElementById('editPause').value.trim();
+    var pauseMin = pauseStr ? Math.round(parseFloat(pauseStr)) : 0;
+    if (isNaN(pauseMin) || pauseMin < 0) pauseMin = 0;
+
+    var brutto = calcDuration(start.toISOString(), end.toISOString());
+    var netto  = Math.max(0, brutto - pauseMin);
+
+    info.textContent = 'Brutto: ' + formatDuration(brutto) +
+      ' · Pause: ' + pauseMin + 'm' +
+      ' · Netto: ' + formatDuration(netto);
   }
 
   function closeEditModal() {
@@ -564,12 +697,21 @@
 
   // Bearbeiteten Eintrag validieren und speichern
   function saveEdit() {
-    var dateStr  = document.getElementById('editDate').value;
-    var startStr = document.getElementById('editStart').value;
-    var endStr   = document.getElementById('editEnd').value.trim();
+    var dateStr    = document.getElementById('editDate').value;
+    var startStr   = document.getElementById('editStart').value;
+    var endStr     = document.getElementById('editEnd').value.trim();
+    var pauseStr   = document.getElementById('editPause').value.trim();
+    var commuteVal = document.getElementById('editCommute').value;
 
     if (!dateStr || !startStr) {
       document.getElementById('editError').textContent = 'Datum und Startzeit sind Pflichtfelder.';
+      return;
+    }
+
+    // CR1: Pause validieren
+    var pauseMin = pauseStr ? Math.round(parseFloat(pauseStr)) : 0;
+    if (isNaN(pauseMin) || pauseMin < 0) {
+      document.getElementById('editError').textContent = 'Pause muss eine positive Zahl sein.';
       return;
     }
 
@@ -589,12 +731,22 @@
 
     var newStartISO = newStart.toISOString();
 
+    // CR1: Pause darf die Bruttozeit nicht übersteigen (Netto nie negativ)
+    if (newEnd) {
+      var bruttoMin = calcDuration(newStartISO, newEnd.toISOString());
+      if (pauseMin > bruttoMin) {
+        document.getElementById('editError').textContent = 'Pause darf nicht länger als die Trainingszeit sein.';
+        return;
+      }
+    }
+
     // Ist es der aktive (offene) Check-in?
     var activeISO = getActiveCheckIn();
     var isActive  = activeISO && String(new Date(activeISO).getTime()) === editingId;
 
     if (isActive) {
       setActiveCheckIn(newStartISO); // Startzeit des aktiven Check-ins korrigieren
+      setActiveCheckInMeta({ commute: commuteVal || '', pause: pauseMin }); // CR1/CR2
       if (newEnd) {
         // Endzeit angegeben → Eintrag abschließen (teilt Logik mit checkOut)
         finishCheckIn(newEnd.toISOString(), false);
@@ -607,12 +759,15 @@
       var trainings = loadTrainings();
       var idx = trainings.findIndex(function(t) { return t.id === editingId; });
       if (idx >= 0) {
-        trainings[idx] = {
+        var entry = {
           id:    editingId,
           start: newStartISO,
           end:   newEnd.toISOString(),
           autoCheckout: false // manuelle Korrektur → auto-Badge entfernen
         };
+        if (pauseMin > 0)  entry.pause   = pauseMin;  // CR1
+        if (commuteVal)    entry.commute = commuteVal; // CR2
+        trainings[idx] = entry;
         saveTrainings(trainings);
       }
       updateUI();
@@ -671,7 +826,7 @@
     });
 
     var totalMin = sorted.reduce(function(sum, t) {
-      return sum + calcDuration(t.start, t.end);
+      return sum + calcNetDuration(t);
     }, 0);
 
     document.getElementById('count').textContent = sorted.length;
@@ -690,7 +845,7 @@
     sorted.forEach(function(t) {
       var start    = new Date(t.start);
       var end      = new Date(t.end);
-      var duration = calcDuration(t.start, t.end);
+      var duration = calcNetDuration(t);
 
       var dayName  = DAYS[start.getDay()];
       var dateStr  = pad(start.getDate()) + '.' + pad(start.getMonth() + 1);
@@ -699,6 +854,7 @@
 
       // CR2: Badge für automatisch beendete Einträge
       var badge = t.autoCheckout ? '<span class="auto-badge">auto</span> ' : '';
+      if (t.commute) badge += '<span class="commute-badge">' + t.commute + '</span> ';
 
       var li = document.createElement('li');
       li.className = 'entry';
@@ -732,7 +888,7 @@
     }
 
     var DAYS_LONG = ['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
-    var header    = 'ID,Datum,Wochentag,Start,Ende,Dauer (Min),Dauer';
+    var header    = 'ID,Datum,Wochentag,Start,Ende,Pause (Min),Dauer (Min),Dauer,Anfahrt';
 
     var rows = trainings
       .slice()
@@ -740,12 +896,13 @@
       .map(function(t) {
         var s        = new Date(t.start);
         var e        = new Date(t.end);
-        var duration = calcDuration(t.start, t.end);
+        var duration = calcNetDuration(t); // CR1: Netto statt Brutto
         var dateStr  = s.getFullYear() + '-' + pad(s.getMonth()+1) + '-' + pad(s.getDate());
         var startStr = pad(s.getHours()) + ':' + pad(s.getMinutes());
         var endStr   = pad(e.getHours()) + ':' + pad(e.getMinutes());
         return t.id + ',' + dateStr + ',' + DAYS_LONG[s.getDay()] + ',' +
-               startStr + ',' + endStr + ',' + duration + ',' + formatDuration(duration);
+               startStr + ',' + endStr + ',' + (t.pause || 0) + ',' +
+               duration + ',' + formatDuration(duration) + ',' + (t.commute || '');
       });
 
     var csv  = [header].concat(rows).join('\n');
@@ -794,10 +951,15 @@
       return;
     }
 
-    // Header-Zeile streng validieren – muss exakt dem Export-Format entsprechen
-    var expectedHeader = 'ID,Datum,Wochentag,Start,Ende,Dauer (Min),Dauer';
-    if (lines[0].trim() !== expectedHeader) {
-      alert('Ungültiges CSV-Format.\n\nErwartet:\n' + expectedHeader +
+    // Header-Zeile streng validieren – muss einem der beiden Export-Formate entsprechen.
+    // HEADER_OLD: ältere Exporte ohne Pause/Anfahrt (CR1/CR2) – werden mit Pause=0/Anfahrt='' importiert.
+    var HEADER_OLD = 'ID,Datum,Wochentag,Start,Ende,Dauer (Min),Dauer';
+    var HEADER_NEW = 'ID,Datum,Wochentag,Start,Ende,Pause (Min),Dauer (Min),Dauer,Anfahrt';
+    var headerLine = lines[0].trim();
+    var isNewFormat = headerLine === HEADER_NEW;
+    if (!isNewFormat && headerLine !== HEADER_OLD) {
+      alert('Ungültiges CSV-Format.\n\nErwartet:\n' + HEADER_NEW +
+            '\n(oder älteres Format:\n' + HEADER_OLD + ')' +
             '\n\nGefunden:\n' + lines[0].slice(0, 80));
       return;
     }
@@ -856,11 +1018,26 @@
         continue;
       }
 
-      toImport.push({
+      // CR1/CR2: Pause + Anfahrt nur im neuen Format vorhanden; tolerant parsen
+      // (fehlerhafte/leere Werte fallen auf 0/'' zurück statt den Import abzubrechen).
+      var pauseMin   = 0;
+      var commuteVal = '';
+      if (isNewFormat) {
+        var pauseStr = (cols[5] || '').trim();
+        var parsedPause = pauseStr ? parseInt(pauseStr, 10) : 0;
+        pauseMin   = isNaN(parsedPause) ? 0 : parsedPause;
+        commuteVal = (cols[8] || '').trim();
+      }
+
+      var entry = {
         id:    String(startDate.getTime()), // neue ID aus Startzeit ableiten
         start: startISO,
         end:   endDate.toISOString()
-      });
+      };
+      if (pauseMin > 0)  entry.pause   = pauseMin;
+      if (commuteVal)    entry.commute = commuteVal;
+
+      toImport.push(entry);
       existingKeys.push(key); // auch innerhalb der Import-Datei auf Duplikate prüfen
     }
 
@@ -936,7 +1113,10 @@
 
     // ESC schließt das Edit-Modal
     document.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') closeEditModal();
+      if (e.key === 'Escape') {
+        closeEditModal();
+        document.getElementById('commuteModal').classList.add('hidden');
+      }
     });
   });
 </script>
